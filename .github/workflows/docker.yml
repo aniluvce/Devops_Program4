@@ -3,20 +3,60 @@ name: Docker Deployment
 on: [push]
 
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
 
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Build Docker Image
         run: docker build -t dsce-app .
 
+      - name: Save Image
+        run: docker save dsce-app -o image.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - run: docker load -i image.tar
+
       - name: Deploy Container
         run: docker run -d -p 8080:80 dsce-app
 
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - run: docker load -i image.tar
+      - run: docker run -d -p 8080:80 dsce-app
+
       - name: Verify Container
         run: docker ps
+
+  test:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - run: docker load -i image.tar
+      - run: docker run -d -p 8080:80 dsce-app
 
       - name: Test Application
         run: curl --retry 5 --retry-connrefused --fail http://localhost:8080
